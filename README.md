@@ -28,6 +28,8 @@ with mcp-tether:    0/4 processes still running (tether + server + 2 helpers), a
 
 ## Measured on a real client, not just a fake one
 
+(Method, raw logs summary and limits: [docs/real-world.md](docs/real-world.md). Re-run it yourself with `examples/real_client_probe.sh`; it needs the `claude` CLI.)
+
 We ran real **Claude Code 2.1.323** (`claude -p`, haiku) with a server that spawns two
 `setsid()` helpers, which is the shape of a server that launches a browser or a daemon. The task
 called one tool, and Claude Code exited normally with code 0.

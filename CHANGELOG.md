@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 (2026-11-30)
+
+- `--idle 0` is refused (it hibernated the server ~13 ms after spawn, before the client sent a
+  message); in `wrap` it also would have been written into every client config. `--restart` below
+  zero is refused. Both are one-line argument errors (exit 2).
+- New `docs/real-world.md`: the real-client probe re-run on Claude Code 2.1.330 (0 of 3 survivors
+  tethered, 2 of 3 direct, same as 2.1.323), with the method; `examples/real_client_probe.sh` and
+  `examples/probe_server.py` reproduce it.
+- `tests/test_arguments.py` (14 tests; 13 fail on 0.1.0).
+
 ## 0.1.0 (2026-11-17)
 
 First release.

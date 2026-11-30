@@ -30,6 +30,24 @@ def parse_duration(text: str) -> float:
     return value * {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}[unit]
 
 
+def positive_duration(text: str) -> float:
+    """Like parse_duration, but zero is refused (``--idle 0`` would hibernate a server at once)."""
+    value = parse_duration(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"must be greater than zero: {text!r} (try 30s, 10m, 1h)")
+    return value
+
+
+def non_negative_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more: {text!r}")
+    return value
+
+
 def fmt_duration(seconds: float) -> str:
     if seconds >= 3600 and seconds % 3600 == 0:
         return f"{int(seconds // 3600)}h"
@@ -249,9 +267,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="after closing the server's stdin, wait this long before SIGTERM (default 3s)")
     r.add_argument("--term-timeout", type=parse_duration, default=2.0,
                    help="after SIGTERM, wait this long before SIGKILL (default 2s)")
-    r.add_argument("--idle", type=parse_duration, default=None,
+    r.add_argument("--idle", type=positive_duration, default=None,
                    help="hibernate the server after this much inactivity; restart it transparently on the next message")
-    r.add_argument("--restart", type=int, default=0, metavar="N",
+    r.add_argument("--restart", type=non_negative_int, default=0, metavar="N",
                    help="restart the server up to N times if it crashes (in-flight requests get an error)")
     r.add_argument("--allow-stdout-noise", action="store_true",
                    help="forward non-JSON stdout lines instead of diverting them to stderr")
@@ -271,8 +289,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="apply the change (default is a dry run); a timestamped backup is kept")
         w.add_argument("--diff", action="store_true", help="show the unified diff")
         if name == "wrap":
-            w.add_argument("--idle", type=parse_duration, default=None, help="pass --idle to each tethered server")
-            w.add_argument("--restart", type=int, default=0, help="pass --restart to each tethered server")
+            w.add_argument("--idle", type=positive_duration, default=None, help="pass --idle to each tethered server")
+            w.add_argument("--restart", type=non_negative_int, default=0, help="pass --restart to each tethered server")
             w.add_argument("--grace", type=parse_duration, default=None, help="pass --grace to each tethered server")
             w.add_argument("--tether-command",
                            help="command line the configs should use to start mcp-tether (default: its absolute path)")
