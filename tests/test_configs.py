@@ -175,16 +175,25 @@ def _cli(args: list[str], tmp_path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, "-m", "mcp_tether", *args], capture_output=True, text=True, env=env, cwd=tmp_path)
 
 
+def _fake_tether(tmp_path: Path) -> str:
+    tool = tmp_path / "bin" / "mcp-tether"
+    tool.parent.mkdir(exist_ok=True)
+    tool.write_text("#!/bin/sh\nexit 0\n")
+    tool.chmod(0o755)
+    return str(tool)
+
+
 def test_cli_wrap_is_a_dry_run_until_write(tmp_path: Path) -> None:
+    tether = _fake_tether(tmp_path)
     path = _write(tmp_path, "cfg.json", json.dumps({"mcpServers": {"a": {"command": "node", "args": ["s.js"]}}}))
     before = path.read_text()
-    dry = _cli(["wrap", "--file", str(path), "--tether-command", "/x/mcp-tether", "--diff"], tmp_path)
+    dry = _cli(["wrap", "--file", str(path), "--tether-command", tether, "--diff"], tmp_path)
     assert dry.returncode == 0 and "Dry run: 1 server(s) would be tethered" in dry.stdout
-    assert '+      "command": "/x/mcp-tether",' in dry.stdout
+    assert f'+      "command": "{tether}",' in dry.stdout
     assert path.read_text() == before
-    wet = _cli(["wrap", "--file", str(path), "--tether-command", "/x/mcp-tether", "--write"], tmp_path)
+    wet = _cli(["wrap", "--file", str(path), "--tether-command", tether, "--write"], tmp_path)
     assert wet.returncode == 0 and "backup at" in wet.stdout
-    assert json.loads(path.read_text())["mcpServers"]["a"]["command"] == "/x/mcp-tether"
+    assert json.loads(path.read_text())["mcpServers"]["a"]["command"] == tether
     un = _cli(["unwrap", "--file", str(path), "--write"], tmp_path)
     assert un.returncode == 0
     assert json.loads(path.read_text()) == json.loads(before)
@@ -194,5 +203,5 @@ def test_cli_discovers_configs_under_home(tmp_path: Path) -> None:
     home = tmp_path / "nohome"
     (home / ".cursor").mkdir(parents=True)
     (home / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": {"c": {"command": "node"}}}))
-    res = _cli(["wrap", "--tether-command", "/x/mcp-tether"], tmp_path)
+    res = _cli(["wrap", "--tether-command", _fake_tether(tmp_path)], tmp_path)
     assert "cursor" in res.stdout and "+ c: tether" in res.stdout

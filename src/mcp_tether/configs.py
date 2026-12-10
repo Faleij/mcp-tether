@@ -166,6 +166,7 @@ class FilePlan:
     original: str = ""
     updated: str = ""
     error: str = ""
+    names: set[str] = field(default_factory=set)  # every server name in the file, before --server filtering
 
     @property
     def actionable(self) -> list[Change]:
@@ -189,11 +190,14 @@ def _plan_entries(
     only: set[str],
     tether: list[str],
     run_args: list[str],
+    seen: set[str] | None = None,
 ) -> list[Change]:
     changes: list[Change] = []
     for scope, table in server_tables(data, client):
         for name in list(table):
             entry = table[name]
+            if seen is not None and isinstance(entry, dict):
+                seen.add(name)
             if only and name not in only:
                 continue
             if not isinstance(entry, dict):
@@ -250,7 +254,7 @@ def plan_file(
     except ValueError as exc:
         plan.error = f"not plain JSON ({exc.__class__.__name__}: comments or trailing commas?); edit it by hand"
         return plan
-    plan.changes = _plan_entries(data, config.client, mode, only, tether, run_args)
+    plan.changes = _plan_entries(data, config.client, mode, only, tether, run_args, plan.names)
     if plan.actionable:
         text = json.dumps(data, indent=detect_indent(plan.original), ensure_ascii=False)
         plan.updated = text + ("\n" if plan.original.endswith("\n") else "")
@@ -352,7 +356,7 @@ def _plan_toml(plan: FilePlan, mode: str, tether: list[str], run_args: list[str]
         plan.error = f"invalid TOML: {exc}"
         return plan
     expected = copy.deepcopy(data)
-    plan.changes = _plan_entries(expected, "codex", mode, only, tether, run_args)
+    plan.changes = _plan_entries(expected, "codex", mode, only, tether, run_args, plan.names)
     todo = {c.name: c for c in plan.actionable}
     if not todo:
         plan.updated = plan.original

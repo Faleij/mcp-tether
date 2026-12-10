@@ -87,9 +87,29 @@ def cmd_run(ns: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- wrap / unwrap
 
 
+def _explicit_tether_command(explicit: str) -> list[str] | str:
+    """The argv for ``--tether-command``, or the reason it cannot work.
+
+    Client configs are rewritten to launch this, so a path that does not exist (or is not
+    executable) would break every wrapped server on the next client restart.
+    """
+    try:
+        argv = shlex.split(explicit)
+    except ValueError as exc:
+        return f"--tether-command {explicit!r}: {exc}"
+    if not argv:
+        return "--tether-command is empty"
+    head = argv[0]
+    found = os.path.abspath(head) if os.sep in head else shutil.which(head)
+    if not found or not os.path.isfile(found) or not os.access(found, os.X_OK):
+        return f"--tether-command: {head!r} is not an executable file (give the absolute path of mcp-tether)"
+    return [os.path.abspath(found), *argv[1:]]
+
+
 def tether_command(explicit: str | None) -> list[str] | None:
     if explicit:
-        return shlex.split(explicit)
+        result = _explicit_tether_command(explicit)
+        return result if isinstance(result, list) else None
     found = shutil.which("mcp-tether")
     if found:
         return [os.path.abspath(found)]
@@ -116,6 +136,11 @@ def cmd_wrap(ns: argparse.Namespace, mode: str) -> int:
     tether: list[str] = []
     run_args: list[str] = []
     if mode == "wrap":
+        if ns.tether_command:
+            checked = _explicit_tether_command(ns.tether_command)
+            if isinstance(checked, str):
+                print(f"mcp-tether wrap: error: {checked}", file=sys.stderr)
+                return 2
         resolved = tether_command(ns.tether_command)
         if resolved is None:
             print(
@@ -135,9 +160,22 @@ def cmd_wrap(ns: argparse.Namespace, mode: str) -> int:
     if not files:
         print("No MCP client configs found. Point at one with --file PATH.", file=sys.stderr)
         return 1
+    wanted = set(ns.server or [])
+    plans = [configs.plan_file(cfg, mode, tether, run_args, wanted) for cfg in files]
+    if wanted:
+        # A mistyped --server must not read as a clean "nothing to do" (or silently skip the write).
+        known = set().union(*(p.names for p in plans))
+        missing = sorted(wanted - known)
+        if missing:
+            print(
+                f"mcp-tether {mode}: error: no server named {', '.join(map(repr, missing))} in "
+                + ", ".join(str(c.path) for c in files)
+                + (f" (known: {', '.join(sorted(known))})" if known else ""),
+                file=sys.stderr,
+            )
+            return 2
     total = errors = 0
-    for cfg in files:
-        plan = configs.plan_file(cfg, mode, tether, run_args, set(ns.server or []))
+    for cfg, plan in zip(files, plans):
         print(f"{cfg.client:15} {cfg.path}")
         if plan.error:
             errors += 1

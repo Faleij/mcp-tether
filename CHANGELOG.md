@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2 (2026-12-10)
+
+- `wrap --tether-command X` now checks that X is an executable file (a bare name is looked up on
+  PATH, a relative path is made absolute) and exits 2 otherwise. Before, `--write` with a typo'd
+  path rewrote every server in every client config to launch a binary that does not exist.
+- `wrap`/`unwrap --server NAME` exits 2 with the known names when NAME is in none of the scanned
+  configs, before any file is written. Before, a typo printed `(no stdio servers)` /
+  `Nothing to do.` and exited 0.
+- `tests/test_arguments.py` 24 tests (8 new; they fail on 0.1.1).
+
 ## 0.1.1 (2026-11-30)
 
 - `--idle 0` is refused (it hibernated the server ~13 ms after spawn, before the client sent a
