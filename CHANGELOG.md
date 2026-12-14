@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.3 (2026-12-14)
+
+- `wrap` no longer rewrites an entry whose shape is wrong. A string `args` (`"args": "-y pkg"`)
+  was spread into single characters (`"-", "y", " ", ...`) and `--write` saved that into the
+  client config; a non-string `args` item or a non-string `command` was wrapped or called a
+  "remote server". Each is now skipped with the reason (`'args' must be an array of strings
+  (found string)`) and the file is left byte-identical if nothing else changes.
+- A server table that is not an object (`{"mcpServers": [...]}`) or an entry that is not an
+  object (`"a": "npx -y x"`) is named in the output instead of reading as `(no stdio servers)`;
+  `--server NAME` finds such an entry instead of reporting "no server named".
+- `tests/test_malformed_entries.py` 18 tests (17 fail on 0.1.2); 104 in total.
+
 ## 0.1.2 (2026-12-10)
 
 - `wrap --tether-command X` now checks that X is an executable file (a bare name is looked up on

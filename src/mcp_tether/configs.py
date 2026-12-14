@@ -88,6 +88,37 @@ def is_stdio(entry: Any) -> bool:
     return isinstance(cmd, str) and bool(cmd)
 
 
+def _json_type(value: Any) -> str:
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    return {str: "string", list: "array", dict: "object", type(None): "null"}.get(type(value), type(value).__name__)
+
+
+def malformed_reason(entry: dict[str, Any]) -> str | None:
+    """Why a local-looking entry cannot be wrapped safely, or None.
+
+    Wrapping splices ``command`` and ``args`` into one argv. A string ``args`` would be spread into single
+    characters and a non-string item would reach the OS as a number, so the entry is left alone and named.
+    """
+    if "url" in entry or "serverUrl" in entry or "httpUrl" in entry or entry.get("type") not in (None, "stdio"):
+        return None
+    if "command" not in entry:
+        return "no 'command' to wrap"
+    cmd = entry["command"]
+    if not isinstance(cmd, str) or not cmd:
+        return f"'command' must be a non-empty string (found {'empty string' if cmd == '' else _json_type(cmd)})"
+    args = entry.get("args")
+    if args is None:
+        return None
+    if not isinstance(args, list):
+        return f"'args' must be an array of strings (found {_json_type(args)})"
+    if not all(isinstance(a, str) for a in args):
+        return "'args' must be an array of strings (found a non-string item)"
+    return None
+
+
 def is_wrapped(entry: dict[str, Any]) -> bool:
     cmd = entry.get("command")
     if not isinstance(cmd, str):
@@ -124,6 +155,16 @@ def unwrapped_entry(entry: dict[str, Any]) -> dict[str, Any] | None:
     else:
         new.pop("args", None)
     return new
+
+
+def malformed_tables(data: Any, client: str) -> Iterator[tuple[str, str]]:
+    """Yield (key, json type) for a server table that is present but not an object (so it is skipped)."""
+    if not isinstance(data, dict):
+        return
+    keys = ("mcp_servers",) if client == "codex" or "mcp_servers" in data else ("mcpServers", "servers")
+    for key in keys:
+        if key in data and not isinstance(data[key], dict):
+            yield key, _json_type(data[key])
 
 
 def server_tables(data: Any, client: str) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -193,17 +234,24 @@ def _plan_entries(
     seen: set[str] | None = None,
 ) -> list[Change]:
     changes: list[Change] = []
+    for key, kind in malformed_tables(data, client):
+        changes.append(Change(key, f"<{key}>", "skip", f"'{key}' must be an object of named servers (found {kind})"))
     for scope, table in server_tables(data, client):
         for name in list(table):
             entry = table[name]
-            if seen is not None and isinstance(entry, dict):
+            if seen is not None:
                 seen.add(name)
             if only and name not in only:
                 continue
             if not isinstance(entry, dict):
+                if mode == "wrap":
+                    changes.append(Change(scope, name, "skip", f"entry must be an object (found {_json_type(entry)})"))
                 continue
             if mode == "wrap":
-                if not is_stdio(entry):
+                bad = malformed_reason(entry)
+                if bad:
+                    changes.append(Change(scope, name, "skip", bad))
+                elif not is_stdio(entry):
                     changes.append(Change(scope, name, "skip", "remote server (no local process)"))
                 elif is_wrapped(entry):
                     changes.append(Change(scope, name, "skip", "already tethered"))
