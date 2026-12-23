@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# The whole offline gate: no network, no API key, no MCP client needed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
-PY="${PYTHON:-python3}"
-
-echo "== compileall"; "$PY" -m compileall -q src tests examples
-if "$PY" -c "import mypy" 2>/dev/null; then
-  echo "== mypy --strict"; "$PY" -m mypy --strict src/mcp_tether
-else
-  echo "== mypy not available, skipped"
+echo "== tsc"
+npx tsc --noEmit
+echo "== tests"
+npx tsc -p tsconfig.test.json
+node --test --test-force-exit dist-test/tests/*.test.js
+if command -v bun >/dev/null 2>&1; then
+  echo "== bun compile smoke"
+  bun build --compile src/cli.ts --outfile dist/mcp-tether
+  dist/mcp-tether run -- node -e "process.exit(0)"
 fi
-echo "== pytest"; "$PY" -m pytest -q
-echo "== demo: leak vs tether"; "$PY" examples/orphan_demo.py
 echo "OK"

@@ -7,17 +7,20 @@
 # output: one line per run, plus the server's signal log; scratch files go to $OUT (default: mktemp -d)
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-TETHER_SRC="$HERE/../src"
+CLI="$HERE/../dist/cli.js"
+PROBE="$HERE/probe-server.ts"
 OUT="${OUT:-$(mktemp -d)}"
 mode=${1:?usage: real_client_probe.sh direct|tethered [N]}
 n=${2:-3}
+RUNTIME=node
+if command -v bun >/dev/null 2>&1; then RUNTIME=bun; CLI="$HERE/../src/cli.ts"; fi
 for i in $(seq 1 "$n"); do
   mark="probemark-$mode-$i-$$"
   log="$OUT/sig-$mode-$i.log"; rm -f "$log"
   if [ "$mode" = direct ]; then
-    cmd='"command":"python3","args":["'"$HERE"'/probe_server.py","'"$mark"'","'"$log"'"]'
+    cmd='"command":"'"$RUNTIME"'","args":["'"$PROBE"'","'"$mark"'","'"$log"'"]'
   else
-    cmd='"command":"env","args":["PYTHONPATH='"$TETHER_SRC"'","python3","-m","mcp_tether","run","--","python3","'"$HERE"'/probe_server.py","'"$mark"'","'"$log"'"]'
+    cmd='"command":"'"$RUNTIME"'","args":["'"$CLI"'","run","--","'"$RUNTIME"'","'"$PROBE"'","'"$mark"'","'"$log"'"]'
   fi
   printf '{"mcpServers":{"probe":{%s}}}' "$cmd" > "$OUT/mcp-$mode.json"
   claude -p "Call the ping tool from the probe MCP server once and reply with its output only." \

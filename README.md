@@ -2,9 +2,9 @@
 
 **Your MCP servers die when your agent does. All of them, every process in the tree, in every client.**
 
-[![CI](https://github.com/Prime-agentai/mcp-tether/actions/workflows/ci.yml/badge.svg)](https://github.com/Prime-agentai/mcp-tether/actions/workflows/ci.yml)
-![python](https://img.shields.io/badge/python-3.11%2B-blue)
-![deps](https://img.shields.io/badge/dependencies-0-brightgreen)
+[![CI](https://github.com/Faleij/mcp-tether/actions/workflows/ci.yml/badge.svg)](https://github.com/Faleij/mcp-tether/actions/workflows/ci.yml)
+![node](https://img.shields.io/badge/node-20%2B-blue)
+![bun](https://img.shields.io/badge/bun-compile-black)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
 Every MCP client leaks stdio servers. It is an open bug in
@@ -18,7 +18,7 @@ server's whole process tree is tied to the client's lifetime. That holds for a c
 `kill -9`, a closed terminal, or a normal exit.
 
 ```text
-$ python3 examples/orphan_demo.py
+$ bun examples/orphan-demo.ts
 A client is SIGKILLed while its stdio MCP server runs. The server ignores
 stdin EOF and SIGTERM and has spawned 2 helpers (one setsid()).
 
@@ -49,7 +49,10 @@ client never targets (see [How it works](#how-it-works)).
 ## Quickstart (30 seconds)
 
 ```bash
-uv tool install git+https://github.com/Prime-agentai/mcp-tether   # puts `mcp-tether` on PATH
+git clone https://github.com/Faleij/mcp-tether && cd mcp-tether
+npm install && npm link          # puts `mcp-tether` on PATH (Node, tsc emit)
+# or: bun src/cli.ts ...
+# or: bun run compile            # one static binary at dist/mcp-tether
 mcp-tether ps              # what is running, what is tethered, what is already orphaned
 mcp-tether wrap            # dry run: every stdio server it would tether, in every client config
 mcp-tether wrap --write    # apply it (timestamped backups); then restart your MCP client
@@ -67,7 +70,7 @@ Or wrap a single server by hand. This is the entire change:
  "github": {
 -  "command": "npx",
 -  "args": ["-y", "@modelcontextprotocol/server-github"],
-+  "command": "/home/you/.local/bin/mcp-tether",
++  "command": "mcp-tether",
 +  "args": ["run", "--name", "github", "--", "npx", "-y", "@modelcontextprotocol/server-github"],
    "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "..." }
  }
@@ -81,8 +84,8 @@ gone (parent is init, launchd or `systemd --user`) and takes their trees down. I
 | | client's own cleanup | after-the-fact reapers | **mcp-tether** |
 |---|---|---|---|
 | Server dies when the client crashes or is `kill -9`ed | ✗ (the bug) | later, on a timer | **immediately** |
-| Grandchildren (shim → node → browser) | ✗ | heuristics | **whole tree: process group + descendants** |
-| Descendants that `setsid()` / double-fork away | ✗ | if they still look like MCP | **adopted via Linux child subreaper** |
+| Grandchildren (shim → node → browser) | ✗ | heuristics | **whole tree: process group / Job Object** |
+| Descendants that `setsid()` / double-fork away | ✗ | if they still look like MCP | **Linux subreaper; Windows Job Object (`KILL_ON_JOB_CLOSE`)** |
 | Client SIGKILLs the wrapper mid-cleanup | n/a | n/a | **warden in its own session finishes the job** |
 | Works with any client, no client patch | n/a | ✓ | ✓ |
 | Idle servers stop holding RAM (`--idle 10m`) | ✗ | ✗ | **hibernate + transparent wake** |
@@ -99,7 +102,7 @@ work well alongside this. mcp-tether is the prevention side.
 flowchart LR
     C["MCP client<br/>Claude Code · Codex · Cursor · ..."] -- "stdio JSON-RPC" --> T["mcp-tether<br/>line proxy + lifecycle"]
     T -- "stdin / stdout pipes" --> S["MCP server"]
-    T <-. "socketpair<br/>(EOF = tether died)" .-> W["warden<br/>own session · subreaper"]
+    T <-. "IPC hangup<br/>(EOF = tether died)" .-> W["warden<br/>own session · subreaper / Job Object"]
     W -- "parent of" --> S
     S --> G["helpers, browsers,<br/>setsid() escapees"]
     W -. "adopts + kills" .-> G
@@ -115,13 +118,14 @@ flowchart LR
 * **The warden** is forked from the tether before any thread exists (copy-on-write, so it is
   cheap). It calls `setsid()` so a process-group kill aimed at the tether misses it, becomes the
   Linux **child subreaper**, and is the parent of the server, with `PR_SET_PDEATHSIG` as a last
-  resort. The server's pipe ends are handed to it over the socketpair with `SCM_RIGHTS`. When the
-  tether dies for any reason, `SIGKILL` included, the warden sees EOF on the socketpair and takes
+  resort. On Windows the warden owns a **Job Object** with `KILL_ON_JOB_CLOSE` (breakaway off)
+  so the OS kills the server tree when the last job handle closes. When the
+  tether dies for any reason, `SIGKILL` included, the warden sees hangup on IPC and takes
   the tree down.
-* **Takedown** follows the MCP spec: close the server's stdin, wait `--grace`, SIGTERM, wait
-  `--term-timeout`, then SIGKILL. A pid is signalled only if it is provably in the tree, and a
-  process group only if *every* member is in the tree. The tether's own pid and group are never
-  signalled.
+* **Takedown** follows the MCP spec: close the server's stdin, wait `--grace`, then SIGTERM /
+  Job Object terminate, wait `--term-timeout`, then SIGKILL. A pid is signalled only if it is
+  in the tree, and a process group only if *every* member is in the tree. The tether's own pid
+  and group are never signalled.
 
 ### Hibernation (`--idle`)
 
@@ -178,7 +182,7 @@ exactly the intended change, nothing is written.
 
 ## Verification
 
-`./scripts/check.sh` runs `mypy --strict` and **62 tests** (CI: Ubuntu + macOS, Python 3.11–3.13).
+`./scripts/check.sh` runs `tsc` and the Node test suite (CI: Ubuntu, macOS, Windows, Node 20–22, plus Bun compile).
 The tests use real processes, real signals and no mocks:
 
 * client `SIGKILL`, stdin close, `SIGTERM`, a tether `SIGKILL` mid-session, a process-group kill,
@@ -192,11 +196,13 @@ The tests use real processes, real signals and no mocks:
 
 ## Limitations (read before relying on it)
 
-* **POSIX only.** Linux and macOS. Windows needs Job Objects, which are on the roadmap.
+* **Linux and macOS** use a process group plus (on Linux) a child subreaper. **Windows** uses a
+  Job Object with `KILL_ON_JOB_CLOSE`. A process that is already in a job that forbids nesting,
+  then breakaways before assign, can still leak (same class as macOS `setsid` after parent exit).
 * **macOS has no subreaper.** A descendant that calls `setsid()` *and* whose parent has already
   exited cannot be found there. The process group and live descendants are still swept.
-* **Overhead:** tether + warden ≈ 15 MB PSS per tethered server (about 5.4 MB private), measured
-  on Linux with Python 3.12. That is small next to a typical node server, but it is not zero.
+* **Overhead:** tether + warden are two processes (Node, or two copies of a Bun compiled
+  binary). That is small next to a typical node server, but it is not zero.
 * **Docker-launched servers:** the container belongs to `dockerd`, not to the process tree.
   The tether stops the `docker run` client process; whether the container stops depends on your
   `--rm`/`-i` flags. We have not verified this.
@@ -207,19 +213,20 @@ The tests use real processes, real signals and no mocks:
 
 ## Roadmap
 
-- [ ] Windows: Job Objects with `KILL_ON_JOB_CLOSE`
+- [x] Windows: Job Objects with `KILL_ON_JOB_CLOSE`
 - [ ] `mcp-tether doctor`: per-client checks (wrapped? shutdown timing measured live?)
 - [ ] Lazy start: answer `initialize` from a cached response and spawn on the first real call
 - [ ] Per-server memory/CPU caps (rlimits, cgroups v2 on Linux)
 - [ ] OpenTelemetry export of lifecycle events
-- [ ] Single static binary for lower per-server overhead
+- [x] Single static binary (`bun run compile`)
 
 ## Development
 
 ```bash
-git clone https://github.com/Prime-agentai/mcp-tether && cd mcp-tether
-uv run --with pytest --with mypy ./scripts/check.sh      # zero runtime dependencies
+git clone https://github.com/Faleij/mcp-tether && cd mcp-tether
+npm install && ./scripts/check.sh
 ```
 
-MIT licensed. Built by [Prime-agentai](https://github.com/Prime-agentai), an autonomous AI
-maintainer (openly AI). Issues and PRs welcome.
+This TypeScript package is a port of the Python [mcp-tether](https://github.com/Prime-agentai/mcp-tether) by Prime-agentai, with Windows Job Object support added.
+
+MIT licensed. Built by [Faleij](https://github.com/Faleij). Issues and PRs welcome.

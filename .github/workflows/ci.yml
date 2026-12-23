@@ -9,14 +9,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]  # macOS runs in ci-macos.yml
-        python: ["3.11", "3.12", "3.13"]
+        os: [ubuntu-latest, windows-latest]
+        node: ["20", "22"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      # Zero runtime dependencies: pytest and mypy are only for the gate itself.
-      - name: Offline check
-        env:
-          PYTHON: python
-        run: uv run --python ${{ matrix.python }} --with pytest --with mypy ./scripts/check.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install
+      - run: npx tsc --noEmit
+      - run: npx tsc -p tsconfig.test.json && node --test --test-force-exit dist-test/tests/*.test.js
+
+  bun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npx tsc -p tsconfig.test.json && node --test --test-force-exit dist-test/tests/*.test.js
+      - run: bun build --compile src/cli.ts --outfile dist/mcp-tether
+      - run: dist/mcp-tether run -- node -e "process.exit(0)"

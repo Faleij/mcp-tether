@@ -1,8 +1,4 @@
-__pycache__/
-*.pyc
-.pytest_cache/
-.mypy_cache/
-*.egg-info/
 build/
 dist/
-.venv/
+dist-test/
+node_modules/
