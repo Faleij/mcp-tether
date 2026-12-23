@@ -16,7 +16,7 @@ import { Tether } from "./supervisor.js";
 import { runWarden } from "./warden.js";
 import { spawnHide } from "./win32.js";
 
-export const VERSION = "0.1.3";
+export const VERSION = "0.1.4";
 const DURATION = /^\s*(\d+(?:\.\d+)?)\s*(ms|s|m|h)?\s*$/;
 export const CLIENTS = ["claude-code", "claude-desktop", "cursor", "vscode", "gemini", "windsurf", "codex"];
 

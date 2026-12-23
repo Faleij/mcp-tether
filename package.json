@@ -1,6 +1,6 @@
 {
   "name": "mcp-tether",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Tie every stdio MCP server's whole process tree to the client that started it.",
   "type": "module",
   "bin": {
