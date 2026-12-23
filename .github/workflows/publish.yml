@@ -4,12 +4,13 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   npm:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,5 +18,5 @@ jobs:
           node-version: "22"
       - run: npm install -g npm@latest
       - run: npm ci
-      - run: chmod +x dist/cli.js
-      - run: npm publish --access public --provenance
+      - run: npx tsc && chmod +x dist/cli.js
+      - run: npm publish --ignore-scripts --access public --provenance
