@@ -114,7 +114,6 @@ export class WardenClient {
       this.child = spawn(execPath, ["--internal-warden", String(termTimeout)], spawnOpts);
     }
     this.pid = this.child.pid!;
-    this.child.unref();
     this.child.on("message", (msg: unknown) => this.onMessage(msg));
     this.child.on("disconnect", () => this.lost());
     this.child.on("exit", () => this.lost());
@@ -329,7 +328,7 @@ export async function runWarden(termTimeout: number): Promise<void> {
     try {
       p = spawn(cmd, args, {
         stdio: ["pipe", "pipe", "inherit"],
-        detached: !IS_WIN32,
+        detached: false,
         env,
         ...spawnHide(),
       });
