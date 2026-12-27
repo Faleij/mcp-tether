@@ -585,8 +585,7 @@ export class Tether {
       this.warden.close();
       return 127;
     }
-    process.stdin.pause();
-    this.pump(0, "client", "client_eof", 0);
+    this.pump(process.stdin, "client", "client_eof", 0);
     try {
       while (this.exitCode === null) {
         const ev = await this.q.get(this.timeout());
