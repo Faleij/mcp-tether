@@ -48,23 +48,49 @@ client never targets (see [How it works](#how-it-works)).
 
 ## Quickstart (30 seconds)
 
+Install globally so `mcp-tether` is on PATH:
+
 ```bash
-git clone https://github.com/Faleij/mcp-tether && cd mcp-tether
-npm install && npm link          # puts `mcp-tether` on PATH (Node, tsc emit)
-# or: bun src/cli.ts ...
-# or: bun run compile            # one static binary at dist/mcp-tether
+npm install -g mcp-tether
 mcp-tether ps              # what is running, what is tethered, what is already orphaned
 mcp-tether wrap            # dry run: every stdio server it would tether, in every client config
 mcp-tether wrap --write    # apply it (timestamped backups); then restart your MCP client
+```
+
+Or run with `npx` and no global install:
+
+```bash
+npx -y mcp-tether@latest ps
+npx -y mcp-tether@latest wrap
+npx -y mcp-tether@latest wrap --write
 ```
 
 `wrap` finds the configs of Claude Code (`~/.claude.json` including per-project servers, plus
 `.mcp.json`), Claude Desktop, Cursor, VS Code (`.vscode/mcp.json`), Gemini CLI, Windsurf and
 Codex (`~/.codex/config.toml`). It rewrites only the `command`/`args` of local stdio servers,
 skips remote (`url`) servers, and is idempotent. `mcp-tether unwrap --write` restores the
-original commands.
+original commands. `wrap --write` needs `mcp-tether` on PATH (or pass `--tether-command`).
 
-Or wrap a single server by hand. This is the entire change:
+Or wrap a single server by hand. Use a global binary, or start the tether with `npx` the same
+way as other MCP servers:
+
+```json
+"github": {
+  "command": "npx",
+  "args": [
+    "-y",
+    "--prefer-online",
+    "mcp-tether@latest",
+    "run",
+    "--name", "github",
+    "--",
+    "npx", "-y", "@modelcontextprotocol/server-github"
+  ],
+  "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "..." }
+}
+```
+
+If `mcp-tether` is on PATH, the same change is:
 
 ```diff
  "github": {
