@@ -195,13 +195,7 @@ async function cmdRun(ns: Ns): Promise<number> {
     logPath: ns.log || process.env.MCP_TETHER_LOG || null,
     verbose: Boolean(ns.verbose),
   });
-  const code = await t.run();
-  try {
-    process.stdin.destroy();
-  } catch {
-    /* */
-  }
-  process.exit(code);
+  return t.run();
 }
 
 function cmdWrap(ns: Ns, mode: string): number {

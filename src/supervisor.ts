@@ -613,11 +613,6 @@ export class Tether {
         forced_kills: this.stats.forced_kills,
       });
       this.logFh?.end();
-      try {
-        process.stdin.destroy();
-      } catch {
-        /* */
-      }
     }
     return this.exitCode ?? 0;
   }
