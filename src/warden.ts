@@ -285,7 +285,7 @@ export async function runWarden(termTimeout: number): Promise<void> {
       }
       return { tree: listed.length, forced: listed, survivors: [] };
     }
-    const [pids, groups] = procs.collectTree(pid, pid, subreaper);
+    const [pids, groups] = procs.collectTree(pid, pid, !IS_WIN32);
     const report = procs.terminateTree(pids, groups, term, () => p?.exitCode);
     if (p && p.exitCode === null && p.signalCode === null) {
       try {

@@ -233,6 +233,10 @@ export function collectTree(
   }
   if (includeAdopted) {
     for (const p of descendants(snap, me)) pids.add(p);
+    // Darwin has no subreaper: dead-server kids reparent to 1 but keep our pgid.
+    for (const p of snap.values()) {
+      if (p.pgid === myPgid && p.pid !== me) pids.add(p.pid);
+    }
   }
   pids.delete(me);
   const groups = new Set<number>();
